@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: npm }
       - run: npm ci
@@ -38,7 +38,7 @@ jobs:
         image: redis:8.2-alpine
         ports: ["63810:6379"]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: npm }
       - run: npm ci
@@ -62,7 +62,7 @@ jobs:
     timeout-minutes: 10
     defaults: { run: { working-directory: web } }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - run: npm ci && npm run build
@@ -73,7 +73,7 @@ jobs:
     timeout-minutes: 10
     defaults: { run: { working-directory: deploy/terraform } }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_version: 1.14.0 }
       - run: terraform fmt -check -recursive && terraform init -backend=false && terraform validate
