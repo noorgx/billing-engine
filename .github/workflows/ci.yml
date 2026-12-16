@@ -1,0 +1,79 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint, types, unit and Stripe contract tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx biome ci src tests scripts sim
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+
+  flow:
+    name: Full flow on Postgres, Redis and the gateway simulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: billing, POSTGRES_PASSWORD: billing, POSTGRES_DB: billing }
+        ports: ["54490:5432"]
+        options: --health-cmd "pg_isready -U billing" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:8.2-alpine
+        ports: ["63810:6379"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run migrate
+      - name: Start simulator, API and worker
+        run: |
+          node sim/server.mjs > sim.log 2>&1 &
+          node --import tsx src/main.ts > api.log 2>&1 &
+          SWEEP_MS=3600000 node --import tsx src/worker.ts > worker.log 2>&1 &
+          npx wait-on -t 60000 http://127.0.0.1:8030/health
+      - name: Trial, renewal, usage, dunning recovery, prorated upgrade on all three gateways
+        run: npx tsx scripts/smoke.ts
+      - name: Two simulated months for 60 customers, reconciled with the gateways
+        run: mkdir -p artifacts && npx tsx scripts/simulate.ts 60 60
+      - if: failure()
+        run: tail -50 api.log worker.log sim.log
+
+  web:
+    name: Web (typecheck, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci && npm run build
+
+  terraform:
+    name: Terraform validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: deploy/terraform } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: 1.14.0 }
+      - run: terraform fmt -check -recursive && terraform init -backend=false && terraform validate
