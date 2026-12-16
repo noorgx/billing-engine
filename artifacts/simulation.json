@@ -1,0 +1,51 @@
+{
+ "customers": 400,
+ "days": 365,
+ "wall_seconds": 153,
+ "actions": {
+  "upgrades": 103,
+  "downgrades": 48,
+  "cancels": 134,
+  "cardFixes": 12,
+  "usageEvents": 23918
+ },
+ "subscriptions": {
+  "active": 270,
+  "canceled": 130
+ },
+ "invoices": {
+  "invoices": 3413,
+  "paid": 3410,
+  "open": 0,
+  "uncollectible": 3,
+  "paid_amount": 88884831,
+  "double_billed": 0,
+  "payment_attempts": 3472,
+  "payments_ok": 3410,
+  "paid_twice": 0,
+  "webhooks": 3472
+ },
+ "recovered_by_dunning": 23,
+ "reconciliation": {
+  "gateway_captured": {
+   "stripe": 51443925,
+   "paypal": 25428624,
+   "paddle": 12012282
+  },
+  "engine_ledger": {
+   "paypal": 25428624,
+   "stripe": 51443925,
+   "paddle": 12012282
+  },
+  "equal": true,
+  "ledger_equals_paid_invoices": true
+ },
+ "metrics": {
+  "mrr": 4473200,
+  "arr": 53678400,
+  "active": 270,
+  "monthly_churn": 0.035842293906810034,
+  "arpu": 16567,
+  "ltv": 462231
+ }
+}

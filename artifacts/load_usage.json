@@ -1,0 +1,18 @@
+{
+ "seconds": 30,
+ "workers": 32,
+ "batch": 100,
+ "requests": 12957,
+ "events_sent": 1295700,
+ "events_per_second": 43143,
+ "accepted": 1167900,
+ "duplicates": 127800,
+ "stored": 1167900,
+ "stored_equals_accepted": true,
+ "errors": 0,
+ "latency_ms": {
+  "p50": 61,
+  "p95": 156,
+  "p99": 423
+ }
+}

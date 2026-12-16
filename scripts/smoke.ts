@@ -8,19 +8,14 @@ import assert from "node:assert/strict";
 const A = process.env.API ?? "http://127.0.0.1:8030";
 const DAY = 86_400;
 
-async function call<T = any>(
-	method: string,
-	path: string,
-	body?: unknown,
-): Promise<T> {
+async function call<T = any>(method: string, path: string, body?: unknown): Promise<T> {
 	const r = await fetch(A + path, {
 		method,
 		headers: body ? { "content-type": "application/json" } : {},
 		body: body ? JSON.stringify(body) : undefined,
 	});
 	const j = await r.json();
-	if (r.status >= 400)
-		throw new Error(`${method} ${path} ${r.status}: ${JSON.stringify(j)}`);
+	if (r.status >= 400) throw new Error(`${method} ${path} ${r.status}: ${JSON.stringify(j)}`);
 	return j as T;
 }
 
@@ -81,19 +76,11 @@ for (const s of subs) {
 const ok = subs.slice(0, 3);
 for (const s of ok) {
 	const portal = await call("GET", `/customers/${s.customerId}`);
-	assert.equal(
-		portal.invoices[0].status,
-		"paid",
-		`${s.gateway}: first invoice paid`,
-	);
+	assert.equal(portal.invoices[0].status, "paid", `${s.gateway}: first invoice paid`);
 }
 const flaky = subs[3];
 let fp = await call("GET", `/customers/${flaky.customerId}`);
-assert.equal(
-	fp.subscriptions[0].status,
-	"past_due",
-	"failing card: past due after the first attempt",
-);
+assert.equal(fp.subscriptions[0].status, "past_due", "failing card: past due after the first attempt");
 
 // 250,000 API calls in the first paid period, sent twice (the second batch must be ignored).
 const events = Array.from({ length: 250 }, (_, i) => ({
@@ -110,18 +97,10 @@ assert.equal(again.accepted, 0, "resent usage is ignored");
 // Dunning: retry on day 1 fails, day 3 succeeds (recover_after_2).
 await tick(1.01);
 fp = await call("GET", `/customers/${flaky.customerId}`);
-assert.equal(
-	fp.subscriptions[0].status,
-	"past_due",
-	"still past due after the second attempt",
-);
+assert.equal(fp.subscriptions[0].status, "past_due", "still past due after the second attempt");
 await tick(2.01);
 fp = await call("GET", `/customers/${flaky.customerId}`);
-assert.equal(
-	fp.subscriptions[0].status,
-	"active",
-	"recovered on the third attempt",
-);
+assert.equal(fp.subscriptions[0].status, "active", "recovered on the third attempt");
 assert.equal(fp.invoices[0].status, "paid");
 
 // Upgrade halfway through the period: Scale x3 -> Scale x5 seats.
@@ -135,23 +114,15 @@ await tick(16);
 const p0 = await call("GET", `/customers/${ok[0].customerId}`);
 const renewal = await call("GET", `/invoices/${p0.invoices[0].id}`);
 const kinds = renewal.lines.map((l: { kind: string }) => l.kind).sort();
-assert.deepEqual(
-	kinds,
-	["proration", "proration", "subscription", "usage"],
-	"renewal carries usage and both proration lines",
-);
+assert.deepEqual(kinds, ["proration", "proration", "subscription", "usage"], "renewal carries usage and both proration lines");
 const usage = renewal.lines.find((l: { kind: string }) => l.kind === "usage");
 assert.equal(usage.quantity, 250_000);
-assert.equal(
-	usage.amount,
-	7_500,
-	"150,000 calls over the free 100,000 at $0.50 per 1,000",
-);
+assert.equal(usage.amount, 7_500, "150,000 calls over the free 100,000 at $0.50 per 1,000");
 assert.equal(renewal.status, "paid");
 
 const stats = await Promise.all(
 	[12111, 12112, 12113].map((p) =>
-		fetch(`http://127.0.0.1:${p}/_sim/stats`).then((r) => r.json()),
+		fetch(`http://127.0.0.1:${p}/_sim/stats`).then((r) => r.json() as Promise<{ charges: unknown }>),
 	),
 );
 console.log(
