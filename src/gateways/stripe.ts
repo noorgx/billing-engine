@@ -1,12 +1,6 @@
 import Stripe from "stripe";
 import { config } from "../config";
-import {
-	type ChargeRequest,
-	type ChargeResult,
-	type Gateway,
-	type PaymentEvent,
-	RETRYABLE,
-} from "./types";
+import { type ChargeRequest, type ChargeResult, type Gateway, type PaymentEvent, RETRYABLE } from "./types";
 
 /** Stripe through the official SDK. Locally the SDK points at the simulator (host/port/protocol). */
 export function stripeGateway(): Gateway {
@@ -48,9 +42,7 @@ export function stripeGateway(): Gateway {
 					const code = e.decline_code ?? e.code ?? "card_declined";
 					return {
 						ok: false,
-						reference:
-							(e.raw as { payment_intent?: { id: string } }).payment_intent
-								?.id ?? null,
+						reference: (e.raw as { payment_intent?: { id: string } }).payment_intent?.id ?? null,
 						code,
 						retryable: RETRYABLE.has(code),
 					};
@@ -59,16 +51,8 @@ export function stripeGateway(): Gateway {
 			}
 		},
 		async parseWebhook(raw, headers): Promise<PaymentEvent | null> {
-			const ev = client.webhooks.constructEvent(
-				raw,
-				headers["stripe-signature"] ?? "",
-				config.stripeWebhookSecret,
-			);
-			if (
-				ev.type !== "payment_intent.succeeded" &&
-				ev.type !== "payment_intent.payment_failed"
-			)
-				return null;
+			const ev = client.webhooks.constructEvent(raw, headers["stripe-signature"] ?? "", config.stripeWebhookSecret);
+			if (ev.type !== "payment_intent.succeeded" && ev.type !== "payment_intent.payment_failed") return null;
 			const pi = ev.data.object as Stripe.PaymentIntent;
 			const invoiceId = pi.metadata?.invoice_id;
 			if (!invoiceId) return null;

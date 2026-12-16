@@ -16,12 +16,7 @@ export interface ProrationLine {
 export function remainingFraction(period: Period, at: Date): number {
 	const total = period.end.getTime() - period.start.getTime();
 	if (total <= 0) throw new Error("empty period");
-	const left =
-		period.end.getTime() -
-		Math.min(
-			Math.max(at.getTime(), period.start.getTime()),
-			period.end.getTime(),
-		);
+	const left = period.end.getTime() - Math.min(Math.max(at.getTime(), period.start.getTime()), period.end.getTime());
 	return left / total;
 }
 
@@ -61,9 +56,7 @@ export function addMonths(anchor: Date, months: number): Date {
 	const day = anchor.getUTCDate();
 	d.setUTCDate(1);
 	d.setUTCMonth(d.getUTCMonth() + months);
-	const last = new Date(
-		Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0),
-	).getUTCDate();
+	const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
 	d.setUTCDate(Math.min(day, last));
 	return d;
 }

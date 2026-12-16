@@ -3,10 +3,7 @@ const env = (k: string, d: string) => process.env[k] ?? d;
 
 export const config = {
 	port: Number(env("PORT", "8030")),
-	databaseUrl: env(
-		"DATABASE_URL",
-		"postgres://billing:billing@127.0.0.1:54490/billing",
-	),
+	databaseUrl: env("DATABASE_URL", "postgres://billing:billing@127.0.0.1:54490/billing"),
 	redisUrl: env("REDIS_URL", "redis://127.0.0.1:63810"),
 	// A test clock: when on, "now" is read from the database so a simulation can move time forward.
 	testClock: env("TEST_CLOCK", "1") === "1",
@@ -20,8 +17,5 @@ export const config = {
 	paddleApiBase: env("PADDLE_API_BASE", "http://127.0.0.1:12113"),
 	paddleApiKey: env("PADDLE_API_KEY", "pdl_local_only"),
 	paddleWebhookSecret: env("PADDLE_WEBHOOK_SECRET", "pdl_ntfset_local_only"),
-	outboundWebhookSecret: env(
-		"OUTBOUND_WEBHOOK_SECRET",
-		"local-outbound-secret",
-	),
+	outboundWebhookSecret: env("OUTBOUND_WEBHOOK_SECRET", "local-outbound-secret"),
 };

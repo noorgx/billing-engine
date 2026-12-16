@@ -3,20 +3,13 @@ import { next, RETRY_DAYS } from "../src/domain/dunning";
 import { buildInvoice } from "../src/domain/invoice";
 import { format, roundHalfEven } from "../src/domain/money";
 import { amountFor, type Price } from "../src/domain/pricing";
-import {
-	addMonths,
-	periodAt,
-	prorate,
-	remainingFraction,
-} from "../src/domain/proration";
+import { addMonths, periodAt, prorate, remainingFraction } from "../src/domain/proration";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 
 describe("money", () => {
 	it("rounds halves to even", () => {
-		expect([0.5, 1.5, 2.5, 2.4, 2.6, -0.5].map(roundHalfEven)).toEqual([
-			0, 2, 2, 2, 3, 0,
-		]);
+		expect([0.5, 1.5, 2.5, 2.4, 2.6, -0.5].map(roundHalfEven)).toEqual([0, 2, 2, 2, 3, 0]);
 	});
 	it("formats", () => {
 		expect(format({ amount: 123456, currency: "usd" })).toBe("$1,234.56");
@@ -51,22 +44,13 @@ describe("tiered usage", () => {
 
 describe("calendar periods", () => {
 	it("keeps the anchor day and clamps short months", () => {
-		expect(addMonths(d("2026-01-31"), 1).toISOString().slice(0, 10)).toBe(
-			"2026-02-28",
-		);
-		expect(addMonths(d("2026-01-31"), 2).toISOString().slice(0, 10)).toBe(
-			"2026-03-31",
-		);
-		expect(addMonths(d("2028-01-31"), 1).toISOString().slice(0, 10)).toBe(
-			"2028-02-29",
-		);
+		expect(addMonths(d("2026-01-31"), 1).toISOString().slice(0, 10)).toBe("2026-02-28");
+		expect(addMonths(d("2026-01-31"), 2).toISOString().slice(0, 10)).toBe("2026-03-31");
+		expect(addMonths(d("2028-01-31"), 1).toISOString().slice(0, 10)).toBe("2028-02-29");
 	});
 	it("finds the period containing a date", () => {
 		const p = periodAt(d("2026-01-15"), d("2026-03-20"));
-		expect([
-			p.start.toISOString().slice(0, 10),
-			p.end.toISOString().slice(0, 10),
-		]).toEqual(["2026-03-15", "2026-04-15"]);
+		expect([p.start.toISOString().slice(0, 10), p.end.toISOString().slice(0, 10)]).toEqual(["2026-03-15", "2026-04-15"]);
 	});
 });
 
@@ -83,12 +67,8 @@ describe("proration", () => {
 		expect(lines.map((l) => l.amount)).toEqual([-1_450, 4_950]);
 	});
 	it("no change, or a change at the period end, prorates nothing", () => {
-		expect(
-			prorate(period, d("2026-04-16"), 2_900, 2_900, { from: "a", to: "a" }),
-		).toEqual([]);
-		expect(
-			prorate(period, d("2026-05-01"), 2_900, 9_900, { from: "a", to: "b" }),
-		).toEqual([]);
+		expect(prorate(period, d("2026-04-16"), 2_900, 2_900, { from: "a", to: "a" })).toEqual([]);
+		expect(prorate(period, d("2026-05-01"), 2_900, 9_900, { from: "a", to: "b" })).toEqual([]);
 	});
 });
 
@@ -162,30 +142,14 @@ describe("dunning", () => {
 	const now = d("2026-04-01");
 	it("retries on the schedule, then cancels", () => {
 		const seen = RETRY_DAYS.map((_, i) =>
-			next(
-				i === 0 ? "active" : "past_due",
-				{ type: "payment_failed", attempt: i + 1 },
-				now,
-				now,
-			),
+			next(i === 0 ? "active" : "past_due", { type: "payment_failed", attempt: i + 1 }, now, now),
 		);
-		expect(seen.map((t) => t.status)).toEqual([
-			"past_due",
-			"past_due",
-			"past_due",
-			"past_due",
-		]);
-		expect(
-			seen.map((t) => (t.retryAt!.getTime() - now.getTime()) / 86_400_000),
-		).toEqual([1, 3, 5, 7]);
-		expect(
-			next("past_due", { type: "payment_failed", attempt: 5 }, now, now).status,
-		).toBe("canceled");
+		expect(seen.map((t) => t.status)).toEqual(["past_due", "past_due", "past_due", "past_due"]);
+		expect(seen.map((t) => (t.retryAt!.getTime() - now.getTime()) / 86_400_000)).toEqual([1, 3, 5, 7]);
+		expect(next("past_due", { type: "payment_failed", attempt: 5 }, now, now).status).toBe("canceled");
 	});
 	it("a recovered payment reactivates", () => {
-		expect(next("past_due", { type: "payment_recovered" }, now).status).toBe(
-			"active",
-		);
+		expect(next("past_due", { type: "payment_recovered" }, now).status).toBe("active");
 	});
 	it("refuses impossible moves", () => {
 		expect(() => next("canceled", { type: "resume" }, now)).toThrow();

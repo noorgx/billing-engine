@@ -12,8 +12,7 @@ export interface ChargeRequest {
 }
 
 export type ChargeResult =
-	| { ok: true; reference: string }
-	| { ok: false; reference: string | null; code: string; retryable: boolean };
+	{ ok: true; reference: string } | { ok: false; reference: string | null; code: string; retryable: boolean };
 
 /** A payment event from a gateway webhook, after its signature was verified. */
 export interface PaymentEvent {
@@ -32,16 +31,8 @@ export interface Gateway {
 	savePaymentMethod(gatewayCustomerId: string, token: string): Promise<string>;
 	charge(req: ChargeRequest): Promise<ChargeResult>;
 	/** Verifies the signature and maps the event; null for events the engine ignores. Throws on a bad signature. */
-	parseWebhook(
-		rawBody: string,
-		headers: Record<string, string | undefined>,
-	): Promise<PaymentEvent | null>;
+	parseWebhook(rawBody: string, headers: Record<string, string | undefined>): Promise<PaymentEvent | null>;
 }
 
 /** Declines worth retrying later (funds may arrive); hard declines go straight to dunning emails. */
-export const RETRYABLE = new Set([
-	"insufficient_funds",
-	"processing_error",
-	"try_again_later",
-	"INSTRUMENT_DECLINED",
-]);
+export const RETRYABLE = new Set(["insufficient_funds", "processing_error", "try_again_later", "INSTRUMENT_DECLINED"]);

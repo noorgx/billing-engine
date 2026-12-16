@@ -1,11 +1,5 @@
 import { config } from "../config";
-import {
-	type ChargeRequest,
-	type ChargeResult,
-	type Gateway,
-	type PaymentEvent,
-	RETRYABLE,
-} from "./types";
+import { type ChargeRequest, type ChargeResult, type Gateway, type PaymentEvent, RETRYABLE } from "./types";
 
 /** PayPal REST: OAuth client credentials, vaulted payment tokens, Orders v2 with a token payment source. */
 export function paypalGateway(): Gateway {
@@ -74,11 +68,9 @@ export function paypalGateway(): Gateway {
 				},
 				req.idempotencyKey,
 			);
-			if (status === 201 && json.status === "COMPLETED")
-				return { ok: true, reference: json.id as string };
+			if (status === 201 && json.status === "COMPLETED") return { ok: true, reference: json.id as string };
 			if (status >= 500) throw new Error(`PayPal ${status}`);
-			const issue = ((json.details as { issue: string }[] | undefined)?.[0]
-				?.issue ?? String(json.status ?? status)) as string;
+			const issue = ((json.details as { issue: string }[] | undefined)?.[0]?.issue ?? String(json.status ?? status)) as string;
 			return {
 				ok: false,
 				reference: (json.id as string) ?? null,
@@ -92,26 +84,17 @@ export function paypalGateway(): Gateway {
 				event_type: string;
 				resource: { id: string; custom_id?: string };
 			};
-			const { json } = await call(
-				"/v1/notifications/verify-webhook-signature",
-				{
-					auth_algo: headers["paypal-auth-algo"],
-					cert_url: headers["paypal-cert-url"],
-					transmission_id: headers["paypal-transmission-id"],
-					transmission_sig: headers["paypal-transmission-sig"],
-					transmission_time: headers["paypal-transmission-time"],
-					webhook_id: config.paypalWebhookId,
-					webhook_event: event,
-				},
-			);
-			if (json.verification_status !== "SUCCESS")
-				throw new Error("PayPal webhook signature not verified");
-			if (
-				!["PAYMENT.CAPTURE.COMPLETED", "PAYMENT.CAPTURE.DENIED"].includes(
-					event.event_type,
-				) ||
-				!event.resource.custom_id
-			)
+			const { json } = await call("/v1/notifications/verify-webhook-signature", {
+				auth_algo: headers["paypal-auth-algo"],
+				cert_url: headers["paypal-cert-url"],
+				transmission_id: headers["paypal-transmission-id"],
+				transmission_sig: headers["paypal-transmission-sig"],
+				transmission_time: headers["paypal-transmission-time"],
+				webhook_id: config.paypalWebhookId,
+				webhook_event: event,
+			});
+			if (json.verification_status !== "SUCCESS") throw new Error("PayPal webhook signature not verified");
+			if (!["PAYMENT.CAPTURE.COMPLETED", "PAYMENT.CAPTURE.DENIED"].includes(event.event_type) || !event.resource.custom_id)
 				return null;
 			return {
 				eventId: event.id,

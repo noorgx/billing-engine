@@ -1,0 +1,11 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "files": { "includes": ["src/**", "tests/**", "scripts/**", "sim/**", "!sim/stripe-templates.json", "!src/db/migrations/**"] },
+  "formatter": { "lineWidth": 130 },
+  "overrides": [
+    {
+      "includes": ["tests/**", "scripts/**"],
+      "linter": { "rules": { "suspicious": { "noExplicitAny": "off" }, "style": { "noNonNullAssertion": "off" } } }
+    }
+  ]
+}

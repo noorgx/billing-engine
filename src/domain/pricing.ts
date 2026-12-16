@@ -21,12 +21,8 @@ export function amountFor(price: Price, quantity: number): number {
 	if (price.kind === "flat") return price.unitAmount * quantity;
 	const tiers = price.tiers;
 	if (price.mode === "volume") {
-		const t =
-			tiers.find((x) => x.upTo === null || quantity <= x.upTo) ??
-			tiers[tiers.length - 1];
-		return roundHalfEven(
-			quantity * t.unitAmount + (quantity > 0 ? (t.flatAmount ?? 0) : 0),
-		);
+		const t = tiers.find((x) => x.upTo === null || quantity <= x.upTo) ?? tiers[tiers.length - 1];
+		return roundHalfEven(quantity * t.unitAmount + (quantity > 0 ? (t.flatAmount ?? 0) : 0));
 	}
 	let total = 0;
 	let prev = 0;

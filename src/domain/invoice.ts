@@ -75,8 +75,7 @@ export function buildInvoice(args: {
 	}
 	const subtotal = sum(lines.map((l) => l.amount));
 	// A negative subtotal (downgrade credit larger than charges) is not taxed and becomes customer credit.
-	const tax =
-		subtotal > 0 ? roundHalfEven((subtotal * args.taxRateBps) / 10_000) : 0;
+	const tax = subtotal > 0 ? roundHalfEven((subtotal * args.taxRateBps) / 10_000) : 0;
 	const total = subtotal + tax;
 	const available = args.creditBalance + Math.max(0, -total);
 	const creditApplied = Math.min(available, Math.max(0, total));

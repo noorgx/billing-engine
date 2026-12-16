@@ -34,8 +34,7 @@ beforeAll(async () => {
 			stdio: "ignore",
 			env: { ...process.env, ENGINE_WEBHOOK_BASE: "http://127.0.0.1:9/none" },
 		});
-		for (let i = 0; i < 50 && !(await simUp()); i++)
-			await new Promise((r) => setTimeout(r, 100));
+		for (let i = 0; i < 50 && !(await simUp()); i++) await new Promise((r) => setTimeout(r, 100));
 	}
 	proxy = http.createServer((req, res) => {
 		let body = "";
@@ -72,19 +71,16 @@ function decodeForm(body: string): Record<string, unknown> {
 	const out: Record<string, any> = {};
 	for (const [k, v] of new URLSearchParams(body)) {
 		const m = k.match(/^([^[]+)\[([^\]]+)\]$/);
-		if (m) (out[m[1]] ??= {})[m[2]] = v;
-		else out[k] = v;
+		if (m) {
+			out[m[1]] ??= {};
+			out[m[1]][m[2]] = v;
+		} else out[k] = v;
 	}
 	return out;
 }
 
 const route = (p: string) =>
-	p
-		.split("?")[0]
-		.replace(
-			/^\/v1\/payment_methods\/[^/]+\/attach$/,
-			"/v1/payment_methods/{payment_method}/attach",
-		);
+	p.split("?")[0].replace(/^\/v1\/payment_methods\/[^/]+\/attach$/, "/v1/payment_methods/{payment_method}/attach");
 
 describe("Stripe contract", () => {
 	it("customer, saved card, a paid charge and a declined one all match Stripe's spec", async () => {

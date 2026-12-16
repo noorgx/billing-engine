@@ -8,11 +8,7 @@ export async function now(db: Db | Tx): Promise<Date> {
 	if (!config.testClock) return new Date();
 	const [row] = await db.select().from(clock).where(eq(clock.id, 1));
 	if (row) return row.now;
-	const [created] = await db
-		.insert(clock)
-		.values({ id: 1, now: new Date() })
-		.onConflictDoNothing()
-		.returning();
+	const [created] = await db.insert(clock).values({ id: 1, now: new Date() }).onConflictDoNothing().returning();
 	return created?.now ?? (await now(db));
 }
 

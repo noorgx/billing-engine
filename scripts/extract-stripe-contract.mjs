@@ -40,16 +40,11 @@ const out = {
 	components: { schemas },
 };
 fs.writeFileSync("contracts/stripe/subset.json", JSON.stringify(out));
-console.log(
-	`${Object.keys(paths).length} paths, ${Object.keys(schemas).length} schemas, version ${spec.info.version}`,
-);
+console.log(`${Object.keys(paths).length} paths, ${Object.keys(schemas).length} schemas, version ${spec.info.version}`);
 
 // Templates for the simulator: every required field of each object the app receives, with a value valid for the
 // schema (null where nullable). The simulator lays its real values over these, so responses carry Stripe's full shape.
-const resolve = (s) =>
-	s?.$ref
-		? spec.components.schemas[s.$ref.replace("#/components/schemas/", "")]
-		: s;
+const resolve = (s) => (s?.$ref ? spec.components.schemas[s.$ref.replace("#/components/schemas/", "")] : s);
 function blank(s, depth = 0) {
 	s = resolve(s);
 	if (!s || depth > 6) return null;
@@ -62,9 +57,7 @@ function blank(s, depth = 0) {
 	if (s.enum) return s.enum[0];
 	switch (s.type) {
 		case "object":
-			return Object.fromEntries(
-				(s.required ?? []).map((k) => [k, blank(s.properties?.[k], depth + 1)]),
-			);
+			return Object.fromEntries((s.required ?? []).map((k) => [k, blank(s.properties?.[k], depth + 1)]));
 		case "array":
 			return [];
 		case "integer":
@@ -79,12 +72,7 @@ function blank(s, depth = 0) {
 	}
 }
 const templates = Object.fromEntries(
-	["customer", "payment_method", "payment_method_card", "payment_intent"].map(
-		(n) => [n, blank(spec.components.schemas[n])],
-	),
+	["customer", "payment_method", "payment_method_card", "payment_intent"].map((n) => [n, blank(spec.components.schemas[n])]),
 );
-fs.writeFileSync(
-	"sim/stripe-templates.json",
-	JSON.stringify(templates, null, 1),
-);
+fs.writeFileSync("sim/stripe-templates.json", JSON.stringify(templates, null, 1));
 console.log(`templates: ${Object.keys(templates).join(", ")}`);

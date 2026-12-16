@@ -1,14 +1,11 @@
+import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db, sqlClient } from "./client";
-import { sql } from "drizzle-orm";
 import { plans } from "./schema";
 
 /** Applies migrations and the plan catalog (idempotent). */
 await migrate(db, {
-	migrationsFolder: new URL("./migrations", import.meta.url).pathname.replace(
-		/^\/(\w:)/,
-		"$1",
-	),
+	migrationsFolder: new URL("./migrations", import.meta.url).pathname.replace(/^\/(\w:)/, "$1"),
 });
 await db
 	.insert(plans)

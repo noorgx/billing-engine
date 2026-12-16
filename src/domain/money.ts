@@ -7,10 +7,7 @@ export interface Money {
 }
 
 export function money(amount: number, currency: Currency): Money {
-	if (!Number.isSafeInteger(amount))
-		throw new Error(
-			`amount must be an integer number of minor units, got ${amount}`,
-		);
+	if (!Number.isSafeInteger(amount)) throw new Error(`amount must be an integer number of minor units, got ${amount}`);
 	return { amount, currency };
 }
 

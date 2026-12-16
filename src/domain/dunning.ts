@@ -2,8 +2,7 @@
  * Subscription and invoice states, and the dunning schedule. Pure functions: the worker loads a
  * subscription, asks `next`, and stores the result in one transaction.
  */
-export type SubStatus =
-	"trialing" | "active" | "past_due" | "paused" | "canceled";
+export type SubStatus = "trialing" | "active" | "past_due" | "paused" | "canceled";
 
 /** Days after the first failed charge to retry; after the last one the subscription is canceled. */
 export const RETRY_DAYS = [1, 3, 5, 7] as const;
@@ -31,14 +30,8 @@ export interface Transition {
 	reason?: string;
 }
 
-export function next(
-	status: SubStatus,
-	e: Event,
-	now: Date,
-	firstFailedAt?: Date,
-): Transition {
-	if (!allowed[status].includes(e.type))
-		throw new Error(`${e.type} not allowed when ${status}`);
+export function next(status: SubStatus, e: Event, now: Date, firstFailedAt?: Date): Transition {
+	if (!allowed[status].includes(e.type)) throw new Error(`${e.type} not allowed when ${status}`);
 	switch (e.type) {
 		case "trial_ended":
 			return e.paid ? { status: "active", retryAt: null } : failed(now, 1, now);

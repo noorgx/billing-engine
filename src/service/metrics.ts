@@ -37,10 +37,7 @@ export async function computeDay(db: Db, day: string) {
 		collected: Number(r.collected),
 		failedPayments: Number(r.failed),
 	};
-	await db
-		.insert(dailyMetrics)
-		.values(row)
-		.onConflictDoUpdate({ target: dailyMetrics.day, set: row });
+	await db.insert(dailyMetrics).values(row).onConflictDoUpdate({ target: dailyMetrics.day, set: row });
 	return row;
 }
 
@@ -52,8 +49,7 @@ export async function summary(db: Db) {
 	const startActive = window[0]?.activeSubscriptions ?? 0;
 	const churned30 = window.reduce((a, d) => a + d.churned, 0);
 	const churnRate = startActive ? churned30 / startActive : 0;
-	const arpu =
-		last && last.activeSubscriptions ? last.mrr / last.activeSubscriptions : 0;
+	const arpu = last?.activeSubscriptions ? last.mrr / last.activeSubscriptions : 0;
 	return {
 		mrr: last?.mrr ?? 0,
 		arr: (last?.mrr ?? 0) * 12,

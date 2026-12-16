@@ -56,10 +56,7 @@ export async function createCustomer(
 ) {
 	const gw = gateways()[input.gateway];
 	const gatewayCustomerId = await gw.createCustomer(input.email);
-	const paymentMethodId = await gw.savePaymentMethod(
-		gatewayCustomerId,
-		input.paymentToken,
-	);
+	const paymentMethodId = await gw.savePaymentMethod(gatewayCustomerId, input.paymentToken);
 	const [c] = await db
 		.insert(customers)
 		.values({
@@ -75,31 +72,16 @@ export async function createCustomer(
 	return c;
 }
 
-export async function updatePaymentMethod(
-	db: Db,
-	customerId: string,
-	token: string,
-) {
-	const [c] = await db
-		.select()
-		.from(customers)
-		.where(eq(customers.id, customerId));
+export async function updatePaymentMethod(db: Db, customerId: string, token: string) {
+	const [c] = await db.select().from(customers).where(eq(customers.id, customerId));
 	if (!c) throw new BillingError(404, "customer not found");
-	const pm = await gateways()[c.gateway].savePaymentMethod(
-		c.gatewayCustomerId,
-		token,
-	);
-	await db
-		.update(customers)
-		.set({ paymentMethodId: pm })
-		.where(eq(customers.id, customerId));
+	const pm = await gateways()[c.gateway].savePaymentMethod(c.gatewayCustomerId, token);
+	await db.update(customers).set({ paymentMethodId: pm }).where(eq(customers.id, customerId));
 	// Past-due invoices get retried at once with the new card.
 	await db
 		.update(invoices)
 		.set({ nextAttemptAt: await now(db) })
-		.where(
-			and(eq(invoices.customerId, customerId), eq(invoices.status, "open")),
-		);
+		.where(and(eq(invoices.customerId, customerId), eq(invoices.status, "open")));
 }
 
 // ---------------- subscriptions ----------------
@@ -108,10 +90,7 @@ export async function updatePaymentMethod(
  * Starts a subscription. With a trial, nothing is charged until the trial ends. Without one, the first
  * period is invoiced now and the returned invoice id is charged by the worker.
  */
-export async function subscribe(
-	db: Db,
-	input: { customerId: string; planId: string; seats?: number },
-) {
+export async function subscribe(db: Db, input: { customerId: string; planId: string; seats?: number }) {
 	return db.transaction(async (tx) => {
 		const p = await plan(tx, input.planId);
 		const t = await now(tx);
@@ -121,18 +100,11 @@ export async function subscribe(
 			.where(
 				and(
 					eq(subscriptions.customerId, input.customerId),
-					inArray(subscriptions.status, [
-						"trialing",
-						"active",
-						"past_due",
-						"paused",
-					]),
+					inArray(subscriptions.status, ["trialing", "active", "past_due", "paused"]),
 				),
 			);
-		if (live.length)
-			throw new BillingError(409, "customer already has a live subscription");
-		const trialEnd =
-			p.trialDays > 0 ? new Date(t.getTime() + p.trialDays * 86_400_000) : null;
+		if (live.length) throw new BillingError(409, "customer already has a live subscription");
+		const trialEnd = p.trialDays > 0 ? new Date(t.getTime() + p.trialDays * 86_400_000) : null;
 		const anchor = trialEnd ?? t;
 		const [s] = await tx
 			.insert(subscriptions)
@@ -149,28 +121,17 @@ export async function subscribe(
 				createdAt: t,
 			})
 			.returning();
-		const invoiceId = trialEnd
-			? null
-			: await invoiceFor(tx, s, p, { start: t, end: s.currentPeriodEnd }, null);
+		const invoiceId = trialEnd ? null : await invoiceFor(tx, s, p, { start: t, end: s.currentPeriodEnd }, null);
 		return { subscription: s, invoiceId };
 	});
 }
 
 /** Plan or seat change now, prorated to the second. The proration lines go on the next invoice. */
-export async function changePlan(
-	db: Db,
-	subId: string,
-	input: { planId: string; seats?: number },
-) {
+export async function changePlan(db: Db, subId: string, input: { planId: string; seats?: number }) {
 	return db.transaction(async (tx) => {
-		const [s] = await tx
-			.select()
-			.from(subscriptions)
-			.where(eq(subscriptions.id, subId))
-			.for("update");
+		const [s] = await tx.select().from(subscriptions).where(eq(subscriptions.id, subId)).for("update");
 		if (!s) throw new BillingError(404, "subscription not found");
-		if (s.status !== "active" && s.status !== "trialing")
-			throw new BillingError(409, `cannot change a ${s.status} subscription`);
+		if (s.status !== "active" && s.status !== "trialing") throw new BillingError(409, `cannot change a ${s.status} subscription`);
 		const [from, to] = [await plan(tx, s.planId), await plan(tx, input.planId)];
 		const seats = input.seats ?? s.seats;
 		const t = await now(tx);
@@ -186,18 +147,9 @@ export async function changePlan(
 					to: `${to.name} x ${seats}`,
 				},
 			);
-			if (lines.length)
-				await tx
-					.insert(prorations)
-					.values(
-						lines.map((l) => ({ ...l, subscriptionId: s.id, createdAt: t })),
-					);
+			if (lines.length) await tx.insert(prorations).values(lines.map((l) => ({ ...l, subscriptionId: s.id, createdAt: t })));
 		}
-		const [updated] = await tx
-			.update(subscriptions)
-			.set({ planId: to.id, seats })
-			.where(eq(subscriptions.id, s.id))
-			.returning();
+		const [updated] = await tx.update(subscriptions).set({ planId: to.id, seats }).where(eq(subscriptions.id, s.id)).returning();
 		return {
 			subscription: updated,
 			prorations: lines,
@@ -219,12 +171,7 @@ export async function cancel(db: Db, subId: string, atPeriodEnd: boolean) {
 						cancelReason: "canceled by customer",
 					},
 		)
-		.where(
-			and(
-				eq(subscriptions.id, subId),
-				sql`${subscriptions.status} <> 'canceled'`,
-			),
-		)
+		.where(and(eq(subscriptions.id, subId), sql`${subscriptions.status} <> 'canceled'`))
 		.returning();
 	if (!s) throw new BillingError(404, "no live subscription with that id");
 	return s;
@@ -261,13 +208,7 @@ export async function recordUsage(
 	return rows.length;
 }
 
-async function usageFor(
-	tx: Tx,
-	subId: string,
-	metric: string,
-	start: Date,
-	end: Date,
-): Promise<number> {
+async function usageFor(tx: Tx, subId: string, metric: string, start: Date, end: Date): Promise<number> {
 	const [r] = await tx
 		.select({ q: sql<string>`coalesce(sum(${usageEvents.quantity}), 0)` })
 		.from(usageEvents)
@@ -295,11 +236,7 @@ async function invoiceFor(
 	advance: { start: Date; end: Date },
 	arrears: { start: Date; end: Date } | null,
 ): Promise<string | null> {
-	const [c] = await tx
-		.select()
-		.from(customers)
-		.where(eq(customers.id, s.customerId))
-		.for("update");
+	const [c] = await tx.select().from(customers).where(eq(customers.id, s.customerId)).for("update");
 	const items: Item[] = [
 		{
 			name: `${p.name}${s.seats > 1 ? ` x ${s.seats} seats` : ""}`,
@@ -312,22 +249,14 @@ async function invoiceFor(
 		items.push({
 			name: `${p.usageMetric.replace("_", " ")}`,
 			price: p.usagePrice,
-			quantity: await usageFor(
-				tx,
-				s.id,
-				p.usageMetric,
-				arrears.start,
-				arrears.end,
-			),
+			quantity: await usageFor(tx, s.id, p.usageMetric, arrears.start, arrears.end),
 			kind: "usage",
 		});
 	}
 	const pending = await tx
 		.select()
 		.from(prorations)
-		.where(
-			and(eq(prorations.subscriptionId, s.id), isNull(prorations.invoiceId)),
-		);
+		.where(and(eq(prorations.subscriptionId, s.id), isNull(prorations.invoiceId)));
 	const draft = buildInvoice({
 		items,
 		advance,
@@ -360,9 +289,7 @@ async function invoiceFor(
 		})
 		.returning();
 	if (!inv) return null;
-	await tx
-		.insert(invoiceLines)
-		.values(draft.lines.map((l) => ({ ...l, invoiceId: inv.id })));
+	await tx.insert(invoiceLines).values(draft.lines.map((l) => ({ ...l, invoiceId: inv.id })));
 	if (pending.length)
 		await tx
 			.update(prorations)
@@ -373,10 +300,7 @@ async function invoiceFor(
 					pending.map((x) => x.id),
 				),
 			);
-	await tx
-		.update(customers)
-		.set({ creditBalance: draft.creditLeft })
-		.where(eq(customers.id, c.id));
+	await tx.update(customers).set({ creditBalance: draft.creditLeft }).where(eq(customers.id, c.id));
 	return inv.status === "open" ? inv.id : null;
 }
 
@@ -386,19 +310,9 @@ async function invoiceFor(
  */
 export async function renew(db: Db, subId: string): Promise<string | null> {
 	return db.transaction(async (tx) => {
-		const [s] = await tx
-			.select()
-			.from(subscriptions)
-			.where(eq(subscriptions.id, subId))
-			.for("update");
+		const [s] = await tx.select().from(subscriptions).where(eq(subscriptions.id, subId)).for("update");
 		const t = await now(tx);
-		if (
-			!s ||
-			s.currentPeriodEnd > t ||
-			s.status === "canceled" ||
-			s.status === "paused"
-		)
-			return null;
+		if (!s || s.currentPeriodEnd > t || s.status === "canceled" || s.status === "paused") return null;
 		if (s.cancelAtPeriodEnd) {
 			await tx
 				.update(subscriptions)
@@ -414,13 +328,8 @@ export async function renew(db: Db, subId: string): Promise<string | null> {
 		const p = await plan(tx, s.planId);
 		const wasTrial = s.status === "trialing";
 		const start = s.currentPeriodEnd;
-		const end = addMonths(
-			s.anchor,
-			monthsBetween(s.anchor, start) + p.intervalMonths,
-		);
-		const arrears = wasTrial
-			? null
-			: { start: s.currentPeriodStart, end: s.currentPeriodEnd };
+		const end = addMonths(s.anchor, monthsBetween(s.anchor, start) + p.intervalMonths);
+		const arrears = wasTrial ? null : { start: s.currentPeriodStart, end: s.currentPeriodEnd };
 		const invoiceId = await invoiceFor(tx, s, p, { start, end }, arrears);
 		await tx
 			.update(subscriptions)
@@ -435,36 +344,22 @@ export async function renew(db: Db, subId: string): Promise<string | null> {
 }
 
 function monthsBetween(a: Date, b: Date): number {
-	return (
-		(b.getUTCFullYear() - a.getUTCFullYear()) * 12 +
-		(b.getUTCMonth() - a.getUTCMonth())
-	);
+	return (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
 }
 
 /** Subscriptions whose period has ended, oldest first. */
-export async function dueRenewals(
-	db: Db,
-	limit = 1000,
-): Promise<{ id: string; end: Date }[]> {
+export async function dueRenewals(db: Db, limit = 1000): Promise<{ id: string; end: Date }[]> {
 	const t = await now(db);
 	return db
 		.select({ id: subscriptions.id, end: subscriptions.currentPeriodEnd })
 		.from(subscriptions)
-		.where(
-			and(
-				inArray(subscriptions.status, ["trialing", "active"]),
-				lte(subscriptions.currentPeriodEnd, t),
-			),
-		)
+		.where(and(inArray(subscriptions.status, ["trialing", "active"]), lte(subscriptions.currentPeriodEnd, t)))
 		.orderBy(subscriptions.currentPeriodEnd)
 		.limit(limit);
 }
 
 /** Open invoices whose next attempt is due. */
-export async function dueCharges(
-	db: Db,
-	limit = 1000,
-): Promise<{ id: string; attempt: number }[]> {
+export async function dueCharges(db: Db, limit = 1000): Promise<{ id: string; attempt: number }[]> {
 	const t = await now(db);
 	const rows = await db
 		.select({ id: invoices.id, attempts: invoices.attemptCount })
@@ -481,21 +376,10 @@ export async function dueCharges(
  * Charges an open invoice once for a given attempt number. The gateway idempotency key is
  * invoice:attempt and the payments table is unique on it, so a retried job cannot charge twice.
  */
-export async function charge(
-	db: Db,
-	invoiceId: string,
-	attempt: number,
-): Promise<"paid" | "failed" | "skipped"> {
-	const [inv] = await db
-		.select()
-		.from(invoices)
-		.where(eq(invoices.id, invoiceId));
-	if (!inv || inv.status !== "open" || inv.attemptCount >= attempt)
-		return "skipped";
-	const [c] = await db
-		.select()
-		.from(customers)
-		.where(eq(customers.id, inv.customerId));
+export async function charge(db: Db, invoiceId: string, attempt: number): Promise<"paid" | "failed" | "skipped"> {
+	const [inv] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
+	if (inv?.status !== "open" || inv.attemptCount >= attempt) return "skipped";
+	const [c] = await db.select().from(customers).where(eq(customers.id, inv.customerId));
 	if (!c.paymentMethodId) return "skipped";
 	const result = await gateways()[c.gateway].charge({
 		invoiceId: inv.id,
@@ -506,11 +390,7 @@ export async function charge(
 		idempotencyKey: `${inv.id}:${attempt}`,
 	});
 	return db.transaction(async (tx) => {
-		const [locked] = await tx
-			.select()
-			.from(invoices)
-			.where(eq(invoices.id, invoiceId))
-			.for("update");
+		const [locked] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for("update");
 		const t = await now(tx);
 		const inserted = await tx
 			.insert(payments)
@@ -531,18 +411,9 @@ export async function charge(
 			await markPaid(tx, locked.id, locked.subscriptionId, t, attempt);
 			return "paid";
 		}
-		const [s] = await tx
-			.select()
-			.from(subscriptions)
-			.where(eq(subscriptions.id, locked.subscriptionId))
-			.for("update");
+		const [s] = await tx.select().from(subscriptions).where(eq(subscriptions.id, locked.subscriptionId)).for("update");
 		const first = locked.firstFailedAt ?? t;
-		const tr = next(
-			s.status === "trialing" ? "active" : (s.status as SubStatus),
-			{ type: "payment_failed", attempt },
-			t,
-			first,
-		);
+		const tr = next(s.status === "trialing" ? "active" : (s.status as SubStatus), { type: "payment_failed", attempt }, t, first);
 		await tx
 			.update(invoices)
 			.set({
@@ -554,23 +425,13 @@ export async function charge(
 			.where(eq(invoices.id, locked.id));
 		await tx
 			.update(subscriptions)
-			.set(
-				tr.status === "canceled"
-					? { status: "canceled", canceledAt: t, cancelReason: tr.reason }
-					: { status: tr.status },
-			)
+			.set(tr.status === "canceled" ? { status: "canceled", canceledAt: t, cancelReason: tr.reason } : { status: tr.status })
 			.where(eq(subscriptions.id, s.id));
 		return "failed";
 	});
 }
 
-async function markPaid(
-	tx: Tx,
-	invoiceId: string,
-	subId: string,
-	t: Date,
-	attempt: number,
-) {
+async function markPaid(tx: Tx, invoiceId: string, subId: string, t: Date, attempt: number) {
 	await tx
 		.update(invoices)
 		.set({
@@ -583,9 +444,7 @@ async function markPaid(
 	await tx
 		.update(subscriptions)
 		.set({ status: "active" })
-		.where(
-			and(eq(subscriptions.id, subId), eq(subscriptions.status, "past_due")),
-		);
+		.where(and(eq(subscriptions.id, subId), eq(subscriptions.status, "past_due")));
 }
 
 /**
@@ -593,35 +452,16 @@ async function markPaid(
  * charge response was lost (timeout after the gateway took the money). Failures are already handled
  * by the charge call, so a failed-payment event only gets recorded.
  */
-export async function handleWebhook(
-	db: Db,
-	gateway: GatewayName,
-	raw: string,
-	headers: Record<string, string | undefined>,
-) {
+export async function handleWebhook(db: Db, gateway: GatewayName, raw: string, headers: Record<string, string | undefined>) {
 	const ev = await gateways()[gateway].parseWebhook(raw, headers);
 	if (!ev) return "ignored";
 	return db.transaction(async (tx) => {
-		const fresh = await tx
-			.insert(webhookInbox)
-			.values({ gateway, eventId: ev.eventId })
-			.onConflictDoNothing()
-			.returning();
+		const fresh = await tx.insert(webhookInbox).values({ gateway, eventId: ev.eventId }).onConflictDoNothing().returning();
 		if (!fresh.length) return "duplicate";
 		if (!ev.succeeded) return "recorded";
-		const [inv] = await tx
-			.select()
-			.from(invoices)
-			.where(eq(invoices.id, ev.invoiceId))
-			.for("update");
-		if (!inv || inv.status !== "open") return "already settled";
-		await markPaid(
-			tx,
-			inv.id,
-			inv.subscriptionId,
-			await now(tx),
-			inv.attemptCount + 1,
-		);
+		const [inv] = await tx.select().from(invoices).where(eq(invoices.id, ev.invoiceId)).for("update");
+		if (inv?.status !== "open") return "already settled";
+		await markPaid(tx, inv.id, inv.subscriptionId, await now(tx), inv.attemptCount + 1);
 		return "settled";
 	});
 }

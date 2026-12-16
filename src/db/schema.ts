@@ -17,24 +17,12 @@ import {
 } from "drizzle-orm/pg-core";
 import type { Price } from "../domain/pricing";
 
-const ts = (name: string) =>
-	timestamp(name, { withTimezone: true, mode: "date" });
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const money = (name: string) => bigint(name, { mode: "number" });
 
 export const gatewayEnum = pgEnum("gateway", ["stripe", "paypal", "paddle"]);
-export const subStatus = pgEnum("sub_status", [
-	"trialing",
-	"active",
-	"past_due",
-	"paused",
-	"canceled",
-]);
-export const invoiceStatus = pgEnum("invoice_status", [
-	"open",
-	"paid",
-	"uncollectible",
-	"void",
-]);
+export const subStatus = pgEnum("sub_status", ["trialing", "active", "past_due", "paused", "canceled"]);
+export const invoiceStatus = pgEnum("invoice_status", ["open", "paid", "uncollectible", "void"]);
 
 export const plans = pgTable("plans", {
 	id: text("id").primaryKey(),
@@ -107,10 +95,7 @@ export const usageEvents = pgTable(
 		occurredAt: ts("occurred_at").notNull(),
 		receivedAt: ts("received_at").notNull().defaultNow(),
 	},
-	(t) => [
-		index("usage_sub_time").on(t.subscriptionId, t.occurredAt),
-		check("quantity_positive", sql`${t.quantity} > 0`),
-	],
+	(t) => [index("usage_sub_time").on(t.subscriptionId, t.occurredAt), check("quantity_positive", sql`${t.quantity} > 0`)],
 );
 
 export const prorations = pgTable(
@@ -127,11 +112,7 @@ export const prorations = pgTable(
 		invoiceId: uuid("invoice_id"), // set when billed
 		createdAt: ts("created_at").notNull(),
 	},
-	(t) => [
-		index("prorations_unbilled")
-			.on(t.subscriptionId)
-			.where(sql`${t.invoiceId} IS NULL`),
-	],
+	(t) => [index("prorations_unbilled").on(t.subscriptionId).where(sql`${t.invoiceId} IS NULL`)],
 );
 
 export const invoices = pgTable(
@@ -162,13 +143,8 @@ export const invoices = pgTable(
 	(t) => [
 		// One invoice per subscription per period: a rerun billing job cannot bill twice.
 		unique("invoice_once_per_period").on(t.subscriptionId, t.periodStart),
-		index("invoices_retry")
-			.on(t.nextAttemptAt)
-			.where(sql`${t.status} = 'open'`),
-		check(
-			"amounts_consistent",
-			sql`${t.amountDue} = greatest(${t.total}, 0) - ${t.creditApplied}`,
-		),
+		index("invoices_retry").on(t.nextAttemptAt).where(sql`${t.status} = 'open'`),
+		check("amounts_consistent", sql`${t.amountDue} = greatest(${t.total}, 0) - ${t.creditApplied}`),
 	],
 );
 
@@ -209,9 +185,7 @@ export const webhookInbox = pgTable(
 	{
 		gateway: gatewayEnum("gateway").notNull(),
 		eventId: text("event_id").notNull(),
-		receivedAt: timestamp("received_at", { withTimezone: true })
-			.notNull()
-			.defaultNow(),
+		receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
 	},
 	(t) => [primaryKey({ columns: [t.gateway, t.eventId] })],
 );

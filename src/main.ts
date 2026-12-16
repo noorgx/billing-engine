@@ -4,14 +4,7 @@ import Fastify, { type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { config } from "./config";
 import { db } from "./db/client";
-import {
-	customers,
-	invoiceLines,
-	invoices,
-	plans,
-	prorations,
-	subscriptions,
-} from "./db/schema";
+import { customers, invoiceLines, invoices, plans, prorations, subscriptions } from "./db/schema";
 import { buildInvoice } from "./domain/invoice";
 import { prorate } from "./domain/proration";
 import { billingQueue } from "./jobs/queue";
@@ -21,11 +14,11 @@ import {
 	cancel,
 	changePlan,
 	createCustomer,
+	handleWebhook,
 	recordUsage,
 	recurringAmount,
 	subscribe,
 	updatePaymentMethod,
-	handleWebhook,
 } from "./service/billing";
 import { advance, now } from "./service/clock";
 import { summary } from "./service/metrics";
@@ -37,26 +30,18 @@ const app = Fastify({
 await app.register(cors, { origin: true });
 
 // Keep the raw body: webhook signatures are computed over the exact bytes.
-app.addContentTypeParser(
-	"application/json",
-	{ parseAs: "string" },
-	(req, body, done) => {
-		(req as FastifyRequest & { rawBody?: string }).rawBody = body as string;
-		try {
-			done(null, body ? JSON.parse(body as string) : {});
-		} catch (e) {
-			done(e as Error, undefined);
-		}
-	},
-);
+app.addContentTypeParser("application/json", { parseAs: "string" }, (req, body, done) => {
+	(req as FastifyRequest & { rawBody?: string }).rawBody = body as string;
+	try {
+		done(null, body ? JSON.parse(body as string) : {});
+	} catch (e) {
+		done(e as Error, undefined);
+	}
+});
 
 app.setErrorHandler((err, _req, reply) => {
-	if (err instanceof BillingError)
-		return reply.status(err.status).send({ error: err.message });
-	if (err instanceof z.ZodError)
-		return reply
-			.status(422)
-			.send({ error: "invalid request", issues: err.issues });
+	if (err instanceof BillingError) return reply.status(err.status).send({ error: err.message });
+	if (err instanceof z.ZodError) return reply.status(422).send({ error: "invalid request", issues: err.issues });
 	app.log.error(err);
 	return reply.status(500).send({ error: "internal error" });
 });
@@ -93,12 +78,7 @@ app.get("/customers/:id", async (req) => {
 		.from(subscriptions)
 		.where(eq(subscriptions.customerId, id))
 		.orderBy(desc(subscriptions.createdAt));
-	const invs = await db
-		.select()
-		.from(invoices)
-		.where(eq(invoices.customerId, id))
-		.orderBy(desc(invoices.createdAt))
-		.limit(24);
+	const invs = await db.select().from(invoices).where(eq(invoices.customerId, id)).orderBy(desc(invoices.createdAt)).limit(24);
 	const live = subs.find((s) => s.status !== "canceled");
 	let upcoming = null;
 	if (live) {
@@ -106,12 +86,7 @@ app.get("/customers/:id", async (req) => {
 		const pend = await db
 			.select()
 			.from(prorations)
-			.where(
-				and(
-					eq(prorations.subscriptionId, live.id),
-					isNull(prorations.invoiceId),
-				),
-			);
+			.where(and(eq(prorations.subscriptionId, live.id), isNull(prorations.invoiceId)));
 		upcoming = buildInvoice({
 			items: [
 				{
@@ -138,9 +113,7 @@ app.get("/customers/:id", async (req) => {
 });
 
 app.get("/customers", async (req) => {
-	const q = z
-		.object({ limit: z.coerce.number().int().max(500).default(50) })
-		.parse(req.query);
+	const q = z.object({ limit: z.coerce.number().int().max(500).default(50) }).parse(req.query);
 	return db
 		.select({
 			id: customers.id,
@@ -185,18 +158,15 @@ app.post("/subscriptions/:id/change", async (req) => {
 		})
 		.parse(req.body);
 	if ((req.query as { preview?: string }).preview === "1") {
-		const [s] = await db
-			.select()
-			.from(subscriptions)
-			.where(eq(subscriptions.id, id));
+		const [s] = await db.select().from(subscriptions).where(eq(subscriptions.id, id));
 		if (!s) throw new BillingError(404, "subscription not found");
 		const ps = await db
 			.select()
 			.from(plans)
 			.where(inArray(plans.id, [s.planId, b.planId]));
-		const from = ps.find((p) => p.id === s.planId)!;
+		const from = ps.find((p) => p.id === s.planId);
 		const to = ps.find((p) => p.id === b.planId);
-		if (!to) throw new BillingError(404, "plan not found");
+		if (!from || !to) throw new BillingError(404, "plan not found");
 		const lines =
 			s.status === "active"
 				? prorate(
@@ -218,9 +188,7 @@ app.post("/subscriptions/:id/change", async (req) => {
 
 app.post("/subscriptions/:id/cancel", async (req) => {
 	const { id } = req.params as { id: string };
-	const b = z
-		.object({ atPeriodEnd: z.boolean().default(true) })
-		.parse(req.body ?? {});
+	const b = z.object({ atPeriodEnd: z.boolean().default(true) }).parse(req.body ?? {});
 	return cancel(db, id, b.atPeriodEnd);
 });
 
@@ -232,17 +200,13 @@ const UsageEvent = z.object({
 	occurredAt: z.iso.datetime().optional(),
 });
 app.post("/usage", async (req, reply) => {
-	const b = z
-		.object({ events: z.array(UsageEvent).min(1).max(1000) })
-		.parse(req.body);
+	const b = z.object({ events: z.array(UsageEvent).min(1).max(1000) }).parse(req.body);
 	const accepted = await recordUsage(db, b.events);
-	return reply
-		.status(202)
-		.send({
-			received: b.events.length,
-			accepted,
-			duplicates: b.events.length - accepted,
-		});
+	return reply.status(202).send({
+		received: b.events.length,
+		accepted,
+		duplicates: b.events.length - accepted,
+	});
 });
 
 app.get("/invoices", async (req) => {
@@ -271,10 +235,7 @@ app.get("/invoices/:id", async (req) => {
 	if (!inv) throw new BillingError(404, "invoice not found");
 	return {
 		...inv,
-		lines: await db
-			.select()
-			.from(invoiceLines)
-			.where(eq(invoiceLines.invoiceId, id)),
+		lines: await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id)),
 	};
 });
 
@@ -316,15 +277,7 @@ app.post("/admin/clock/advance", async (req) => {
 	return { now: await advance(db, b.seconds) };
 });
 app.post("/admin/sweep", async () => sweep(db));
-app.get("/admin/queues", async () =>
-	billingQueue.getJobCounts(
-		"waiting",
-		"active",
-		"delayed",
-		"failed",
-		"completed",
-	),
-);
+app.get("/admin/queues", async () => billingQueue.getJobCounts("waiting", "active", "delayed", "failed", "completed"));
 app.get("/health", async () => {
 	await db.execute(sql`select 1`);
 	return { ok: true };

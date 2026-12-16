@@ -3,20 +3,17 @@
  * Used on both sides: the simulator must answer in Stripe's shapes, and the app must only send parameters Stripe has.
  */
 import fs from "node:fs";
-import path from "node:path";
 import Ajv, { type ErrorObject } from "ajv";
 import addFormats from "ajv-formats";
 
-const doc = JSON.parse(
-	fs.readFileSync(
-		new URL("../contracts/stripe/subset.json", import.meta.url),
-		"utf8",
-	),
-);
+const doc = JSON.parse(fs.readFileSync(new URL("../contracts/stripe/subset.json", import.meta.url), "utf8"));
 
 // OpenAPI 3.0 "nullable" is not JSON Schema: rewrite it as an explicit null alternative before Ajv sees it.
 function nullableToJsonSchema(node: any): void {
-	if (Array.isArray(node)) return node.forEach(nullableToJsonSchema);
+	if (Array.isArray(node)) {
+		for (const n of node) nullableToJsonSchema(n);
+		return;
+	}
 	if (!node || typeof node !== "object") return;
 	Object.values(node).forEach(nullableToJsonSchema);
 	if (node.nullable === true) {
@@ -58,19 +55,9 @@ function validator(ref: string, form = false) {
 
 export type ContractResult = { ok: boolean; errors: string[] };
 const fmt = (e: ErrorObject[] | null | undefined) =>
-	(e ?? [])
-		.slice(0, 8)
-		.map(
-			(x) =>
-				`${x.instancePath || "/"} ${x.message} ${JSON.stringify(x.params)}`,
-		);
+	(e ?? []).slice(0, 8).map((x) => `${x.instancePath || "/"} ${x.message} ${JSON.stringify(x.params)}`);
 
-export function checkResponse(
-	route: string,
-	method: string,
-	body: unknown,
-	status = 200,
-): ContractResult {
+export function checkResponse(route: string, method: string, body: unknown, status = 200): ContractResult {
 	const op = doc.paths[route]?.[method];
 	if (!op) throw new Error(`no ${method} ${route} in the contract`);
 	const ref = `stripe#/paths/${ptr(route)}/${method}/responses/${status}/content/application~1json/schema`;
@@ -78,11 +65,7 @@ export function checkResponse(
 	return { ok: v(body) as boolean, errors: fmt(v.errors) };
 }
 
-export function checkRequest(
-	route: string,
-	method: string,
-	body: unknown,
-): ContractResult {
+export function checkRequest(route: string, method: string, body: unknown): ContractResult {
 	const op = doc.paths[route]?.[method];
 	if (!op) throw new Error(`no ${method} ${route} in the contract`);
 	const type = Object.keys(op.requestBody?.content ?? {})[0];
@@ -93,20 +76,11 @@ export function checkRequest(
 }
 
 /** Every parameter name in a request body must exist in Stripe's request schema (catches typos the API would reject). */
-export function unknownParams(
-	route: string,
-	method: string,
-	body: Record<string, unknown>,
-): string[] {
+export function unknownParams(route: string, method: string, body: Record<string, unknown>): string[] {
 	const op = doc.paths[route]?.[method];
 	const type = Object.keys(op?.requestBody?.content ?? {})[0];
-	const schema = type
-		? op.requestBody.content[type].schema
-		: { properties: {} };
-	const resolve = (s: any): any =>
-		s?.$ref
-			? doc.components.schemas[s.$ref.replace("#/components/schemas/", "")]
-			: s;
+	const schema = type ? op.requestBody.content[type].schema : { properties: {} };
+	const resolve = (s: any): any => (s?.$ref ? doc.components.schemas[s.$ref.replace("#/components/schemas/", "")] : s);
 	const out: string[] = [];
 	const visit = (value: unknown, s: any, at: string) => {
 		s = resolve(s);
@@ -114,7 +88,7 @@ export function unknownParams(
 		const options = [s, ...(s.anyOf ?? []), ...(s.oneOf ?? [])].map(resolve);
 		if (Array.isArray(value)) {
 			const items = options.find((o) => o?.items)?.items;
-			value.forEach((v, i) => visit(v, items, `${at}[${i}]`));
+			for (const [i, v] of value.entries()) visit(v, items, `${at}[${i}]`);
 			return;
 		}
 		const props = Object.assign({}, ...options.map((o) => o?.properties ?? {}));

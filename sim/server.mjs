@@ -12,8 +12,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 
-const ENGINE =
-	process.env.ENGINE_WEBHOOK_BASE ?? "http://127.0.0.1:8030/webhooks";
+const ENGINE = process.env.ENGINE_WEBHOOK_BASE ?? "http://127.0.0.1:8030/webhooks";
 const SECRETS = {
 	stripe: process.env.STRIPE_WEBHOOK_SECRET ?? "whsec_local_only",
 	paddle: process.env.PADDLE_WEBHOOK_SECRET ?? "pdl_ntfset_local_only",
@@ -37,9 +36,7 @@ const state = {
 
 // Every required field of each Stripe object, generated from Stripe's OpenAPI spec
 // (scripts/extract-stripe-contract.mjs); the simulator's own values are laid over them.
-const T = JSON.parse(
-	readFileSync(new URL("./stripe-templates.json", import.meta.url), "utf8"),
-);
+const T = JSON.parse(readFileSync(new URL("./stripe-templates.json", import.meta.url), "utf8"));
 const shape = (name, obj) => ({ ...structuredClone(T[name]), ...obj });
 
 const id = (p) => `${p}_${randomUUID().replaceAll("-", "").slice(0, 24)}`;
@@ -50,10 +47,7 @@ function outcome(methodId) {
 	if (!m) return { ok: false, code: "resource_missing" };
 	m.attempts += 1;
 	if (m.scenario === "ok") return { ok: true };
-	if (m.scenario === "recover_after_2")
-		return m.attempts > 2
-			? { ok: true }
-			: { ok: false, code: "insufficient_funds" };
+	if (m.scenario === "recover_after_2") return m.attempts > 2 ? { ok: true } : { ok: false, code: "insufficient_funds" };
 	return {
 		ok: false,
 		code: m.scenario === "declined" ? "generic_decline" : "insufficient_funds",
@@ -206,18 +200,14 @@ async function stripe(req, res) {
 			data: {
 				object: {
 					...pi,
-					last_payment_error: o.ok
-						? null
-						: { code: "card_declined", decline_code: o.code },
+					last_payment_error: o.ok ? null : { code: "card_declined", decline_code: o.code },
 				},
 			},
 			livemode: false,
 		};
 		const body = JSON.stringify(event);
 		const t = now();
-		const sig = createHmac("sha256", SECRETS.stripe)
-			.update(`${t}.${body}`)
-			.digest("hex");
+		const sig = createHmac("sha256", SECRETS.stripe).update(`${t}.${body}`).digest("hex");
 		deliver("stripe", body, { "stripe-signature": `t=${t},v1=${sig}` });
 		if (!o.ok) {
 			return done(402, {
@@ -349,13 +339,8 @@ async function paypal(req, res) {
 		return done(201, order);
 	}
 	// PayPal verifies webhooks by API call, not a shared secret: the sim accepts events it sent.
-	if (
-		req.method === "POST" &&
-		url.pathname === "/v1/notifications/verify-webhook-signature"
-	) {
-		const known = state.events.some(
-			(e) => e.gateway === "paypal" && e.body.id === body.webhook_event?.id,
-		);
+	if (req.method === "POST" && url.pathname === "/v1/notifications/verify-webhook-signature") {
+		const known = state.events.some((e) => e.gateway === "paypal" && e.body.id === body.webhook_event?.id);
 		return reply(res, 200, {
 			verification_status: known ? "SUCCESS" : "FAILURE",
 		});
@@ -400,11 +385,7 @@ async function paddle(req, res) {
 		return reply(res, 201, { data: pm, meta: { request_id: randomUUID() } });
 	}
 	if (req.method === "POST" && url.pathname === "/transactions") {
-		const amount = (body.items ?? []).reduce(
-			(a, it) =>
-				a + Number(it.price?.unit_price?.amount ?? 0) * (it.quantity ?? 1),
-			0,
-		);
+		const amount = (body.items ?? []).reduce((a, it) => a + Number(it.price?.unit_price?.amount ?? 0) * (it.quantity ?? 1), 0);
 		const o = outcome(body.payment_method_id);
 		const txn = {
 			id: id("txn"),
@@ -432,9 +413,7 @@ async function paddle(req, res) {
 		};
 		const payload = JSON.stringify(event);
 		const ts = now();
-		const h1 = createHmac("sha256", SECRETS.paddle)
-			.update(`${ts}:${payload}`)
-			.digest("hex");
+		const h1 = createHmac("sha256", SECRETS.paddle).update(`${ts}:${payload}`).digest("hex");
 		deliver("paddle", payload, { "paddle-signature": `ts=${ts};h1=${h1}` });
 		return reply(
 			res,
@@ -462,8 +441,6 @@ for (const [port, h, name] of [
 	[12113, paddle, "paddle"],
 ]) {
 	http
-		.createServer((req, res) =>
-			h(req, res).catch((e) => reply(res, 500, { error: String(e) })),
-		)
+		.createServer((req, res) => h(req, res).catch((e) => reply(res, 500, { error: String(e) })))
 		.listen(port, "0.0.0.0", () => console.log(`${name} sim on :${port}`));
 }
