@@ -1,0 +1,54 @@
+name: billing-engine
+
+x-app: &app
+  build: .
+  image: billing-engine
+  profiles: [app]
+  environment: &env
+    DATABASE_URL: postgres://billing:billing@db:5432/billing
+    REDIS_URL: redis://redis:6379
+    STRIPE_API_BASE: http://sim:12111
+    PAYPAL_API_BASE: http://sim:12112
+    PADDLE_API_BASE: http://sim:12113
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: billing, POSTGRES_PASSWORD: billing, POSTGRES_DB: billing }
+    command: ["postgres", "-c", "max_connections=200"]
+    ports: ["54490:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "billing"], interval: 2s, retries: 30 }
+
+  redis:
+    image: redis:8.2-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports: ["63810:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 2s, retries: 30 }
+
+  sim:
+    <<: *app
+    command: ["node", "sim/server.mjs"]
+    environment: { ENGINE_WEBHOOK_BASE: http://api:8030/webhooks }
+    ports: ["12111:12111", "12112:12112", "12113:12113"]
+
+  migrate:
+    <<: *app
+    command: ["node", "--import", "tsx", "src/db/migrate.ts"]
+    restart: "no"
+
+  api:
+    <<: *app
+    command: ["node", "--import", "tsx", "src/main.ts"]
+    ports: ["8030:8030"]
+
+  worker:
+    <<: *app
+    command: ["node", "--import", "tsx", "src/worker.ts"]
+
+volumes:
+  pgdata:
