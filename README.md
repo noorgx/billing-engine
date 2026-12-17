@@ -1,14 +1,14 @@
 # Billing Engine: subscriptions, usage and dunning over Stripe, PayPal and Paddle
 
-Showcase project (not client work). A billing engine for a SaaS product:
-- subscriptions with trials and seats, usage metering with tiered prices, proration to the second
-- invoices with tax and customer credit, dunning with retries
-- a customer portal, and an MRR / churn / LTV dashboard
-- one gateway interface over Stripe, PayPal and Paddle
+Showcase project (not client work). A billing engine for a SaaS product.
 
-Node.js 24 · TypeScript · Fastify 5 · PostgreSQL 17 (Drizzle) · BullMQ on Redis · Stripe SDK · PayPal and Paddle REST · Vitest · React 19 + shadcn/ui · Terraform (AWS ECS, RDS, ElastiCache, WAF)
+- **Subscriptions:** trials, seats, proration to the second.
+- **Usage:** metering with tiered prices, 43,143 events/s ingested.
+- **Invoices:** tax, customer credit, dunning with retries.
+- **Gateways:** one interface over Stripe, PayPal and Paddle.
+- **UI:** customer portal and an MRR / churn / LTV dashboard.
 
-![Revenue](docs/screenshots/1-revenue.png)
+![Revenue dashboard](docs/screenshots/1-revenue.png)
 
 ## Results
 
@@ -47,6 +47,10 @@ Measured locally. API, worker and gateway simulator on the host; Postgres and Re
 
 `scripts/smoke.ts` covers every gateway through trial, renewal, usage, a failing card recovering on its third attempt, and a prorated upgrade.
 
+## What testing found
+
+No separate bug log. The year run and the usage load test above are the findings: 0 billed twice, 0 paid twice, gateway totals equal to the ledger to the cent.
+
 ## How it works
 
 1. **Subscribe:** a 14-day trial and no charge. At the trial end the first period is invoiced in advance.
@@ -62,26 +66,9 @@ Measured locally. API, worker and gateway simulator on the host; Postgres and Re
    Deduplicated by event id, they settle an invoice whose charge response was lost.
 7. **Metrics:** daily snapshots of MRR, live, new, churned, collected and failed. LTV = ARPU / monthly churn.
 
-## Screenshots
+Stack: Node.js 24 · TypeScript · Fastify 5 · PostgreSQL 17 (Drizzle) · BullMQ on Redis · Stripe SDK · PayPal and Paddle REST · Vitest · React 19 + shadcn/ui · Terraform (AWS ECS, RDS, ElastiCache, WAF)
 
-| | |
-|---|---|
-| ![Revenue](docs/screenshots/1-revenue.png) | ![Invoices](docs/screenshots/2-invoices.png) |
-| ![Customers](docs/screenshots/3-customers.png) | ![Portal](docs/screenshots/4-portal.png) |
-
-## Architecture
-
-Nine draw.io diagrams in `docs/diagrams/architecture.drawio` (PNG next to it):
-
-| | |
-|---|---|
-| ![Context](docs/diagrams/1-context.png) | ![Containers](docs/diagrams/2-containers.png) |
-| ![Deployment](docs/diagrams/3-deployment-aws.png) | ![Data flow](docs/diagrams/4-data-flow.png) |
-| ![Sequence](docs/diagrams/5-sequence.png) | ![Use cases](docs/diagrams/6-use-cases.png) |
-| ![Modules](docs/diagrams/7-modules.png) | ![ERD](docs/diagrams/8-erd.png) |
-| ![State machines](docs/diagrams/9-state-machines.png) | |
-
-Decisions: `docs/adr/` (one gateway interface with contract-tested simulators, money and proration rules, exactly-once billing, the test clock and sweeps).
+Code layout:
 
 ```
 src/domain/    pure: money, pricing tiers, proration, invoice builder, dunning states
@@ -93,6 +80,29 @@ sim/           Stripe, PayPal and Paddle simulator; Stripe shapes generated from
 contracts/     the Stripe OpenAPI operations used (MIT, Stripe)
 web/           dashboard and portal (React, shadcn/ui)
 ```
+
+## Screenshots
+
+<!-- gallery:screenshots:start -->
+4 screenshots from local runs (showcase, not client data).
+
+<table>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/1-revenue.png"><img src="docs/screenshots/1-revenue.png" alt="Revenue dashboard: MRR, churn and LTV"></a><br><sub>Revenue dashboard: MRR, churn and LTV</sub></td><td width="50%" valign="top"><a href="docs/screenshots/2-invoices.png"><img src="docs/screenshots/2-invoices.png" alt="Invoices"></a><br><sub>Invoices</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/3-customers.png"><img src="docs/screenshots/3-customers.png" alt="Customers"></a><br><sub>Customers</sub></td><td width="50%" valign="top"><a href="docs/screenshots/4-portal.png"><img src="docs/screenshots/4-portal.png" alt="Customer portal"></a><br><sub>Customer portal</sub></td></tr>
+</table>
+<!-- gallery:screenshots:end -->
+
+## Architecture
+
+<!-- gallery:architecture:start -->
+Nine draw.io diagrams; source in `docs/diagrams/architecture.drawio`. Click for full size.
+
+<table>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/1-context.png"><img src="docs/diagrams/1-context.png" alt="1. System context"></a><br><sub>1. System context</sub></td><td width="33%" valign="top"><a href="docs/diagrams/2-containers.png"><img src="docs/diagrams/2-containers.png" alt="2. Containers"></a><br><sub>2. Containers</sub></td><td width="33%" valign="top"><a href="docs/diagrams/3-deployment.png"><img src="docs/diagrams/3-deployment.png" alt="3. Deployment (AWS)"></a><br><sub>3. Deployment (AWS)</sub></td></tr>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/4-data-flow.png"><img src="docs/diagrams/4-data-flow.png" alt="4. Data flow"></a><br><sub>4. Data flow</sub></td><td width="33%" valign="top"><a href="docs/diagrams/5-sequence.png"><img src="docs/diagrams/5-sequence.png" alt="5. Sequence: renewal and dunning"></a><br><sub>5. Sequence: renewal and dunning</sub></td><td width="33%" valign="top"><a href="docs/diagrams/6-use-cases.png"><img src="docs/diagrams/6-use-cases.png" alt="6. Use cases"></a><br><sub>6. Use cases</sub></td></tr>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/7-modules.png"><img src="docs/diagrams/7-modules.png" alt="7. Modules"></a><br><sub>7. Modules</sub></td><td width="33%" valign="top"><a href="docs/diagrams/8-data-model.png"><img src="docs/diagrams/8-data-model.png" alt="8. ERD"></a><br><sub>8. ERD</sub></td><td width="33%" valign="top"><a href="docs/diagrams/9-state-machines.png"><img src="docs/diagrams/9-state-machines.png" alt="9. State machines"></a><br><sub>9. State machines</sub></td></tr>
+</table>
+<!-- gallery:architecture:end -->
 
 ## Run it
 
@@ -108,7 +118,7 @@ cd web && npm ci && npm run dev             # http://localhost:5193
 
 The full stack also runs in Docker: `docker compose --profile app up -d`.
 
-## Deploy
+## Cloud version
 
 `deploy/terraform`:
 - VPC with private subnets
@@ -122,11 +132,14 @@ Production sets `TEST_CLOCK=0` and the live gateway URLs.
 
 Rough monthly cost, us-east-1: about $285. RDS about $100, ElastiCache about $47, Fargate about $72, NAT about $35, ALB and WAF about $30. Gateway fees are on top: card rates are percentage-based per gateway.
 
-## Todo (needs the owner)
+## Decisions
 
-- Stripe test-mode account, PayPal sandbox app, Paddle sandbox: keys into `.env`, then the same smoke test against the real sandboxes.
-- AWS account and certificate for `terraform apply`.
-- GitHub Actions billing, so CI runs.
+<!-- gallery:decisions:start -->
+- [0001. One gateway interface, three adapters, simulators checked against the real contracts](docs/adr/0001-one-gateway-interface.md)
+- [0002. Money, periods and proration rules](docs/adr/0002-money-and-proration.md)
+- [0003. Exactly-once billing from at-least-once parts](docs/adr/0003-idempotency-everywhere.md)
+- [0004. A test clock, and sweeps instead of one timer per subscription](docs/adr/0004-test-clock-and-sweeps.md)
+<!-- gallery:decisions:end -->
 
 ## Limits
 
@@ -134,3 +147,9 @@ Rough monthly cost, us-east-1: about $285. RDS about $100, ElastiCache about $47
 - Tax is a flat rate per customer. Real VAT and sales tax belong to Stripe Tax or Paddle.
 - PayPal and Paddle simulators are not contract-tested yet (Stripe is).
 - Invoices are JSON in the portal; PDF rendering and emailing are not built.
+
+## Todo (needs the owner)
+
+- Stripe test-mode account, PayPal sandbox app, Paddle sandbox: keys into `.env`, then the same smoke test against the real sandboxes.
+- AWS account and certificate for `terraform apply`.
+- GitHub Actions billing, so CI runs.
